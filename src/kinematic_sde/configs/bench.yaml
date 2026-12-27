@@ -1,0 +1,13 @@
+omega: 0.32
+damping: 0.033
+relaxation: 0.15
+diffusion: 0.025
+probe_sd: 0.33
+accelerometer_sd: 0.043
+contamination: 0.025
+particles: 512
+resample_fraction: 0.50
+history_seconds: 46
+feedback_delay: 10
+aci_rate: 0.012
+regime_duration: 140
