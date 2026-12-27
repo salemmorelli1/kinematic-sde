@@ -1,0 +1,12 @@
+services:
+  bench:
+    build: .
+    ports:
+      - "127.0.0.1:8001:8001"
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true

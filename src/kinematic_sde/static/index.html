@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="en" data-mode="api">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      name="description"
+      content="Explore continuous-time state estimation on a synthetic vibration bench. Compare PyTorch particle filters, Kalman filters and uncertainty bands."
+    />
+    <title>Kinematic SDE · Vibration lab</title>
+    <link rel="icon" href="./assets/mark.svg" />
+    <link rel="stylesheet" href="./assets/style.css" />
+    <script src="./assets/app.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap top">
+        <a class="logo" href="./"
+          ><img
+            src="./assets/mark.svg"
+            width="36"
+            height="36"
+            alt=""
+          />Kinematic <span>SDE</span></a
+        >
+        <nav aria-label="Workspace">
+          <button data-view="replay" aria-current="page">Replay</button
+          ><button data-view="bench">Benchmarks</button
+          ><button data-view="method">Methods</button>
+        </nav>
+        <a
+          class="source"
+          href="https://github.com/salemmorelli1/kinematic-sde"
+          target="_blank"
+          rel="noopener"
+          ><svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M7 7 2 12l5 5m10-10 5 5-5 5M14 4l-4 16" /></svg
+          >View code</a
+        >
+      </div>
+    </header>
+    <main class="wrap">
+      <div id="error" role="alert" hidden></div>
+      <section id="replay">
+        <div class="intro">
+          <div>
+            <div class="eyebrow">Synthetic experiment</div>
+            <h1>Vibration test bench</h1>
+          </div>
+          <div class="scenarios" aria-label="Select experiment" role="group">
+            <button data-profile="outage" aria-pressed="true">
+              Sensor outage
+            </button>
+            <button data-profile="delay">Late batches</button>
+            <button data-profile="load">Load change</button>
+            <button data-profile="normal">Normal</button>
+          </div>
+        </div>
+        <p id="brief" class="lead">
+          Follow a spring-mounted mass as its sensors go silent for 90 seconds.
+        </p>
+        <div id="waiting" role="status">Preparing the experiment…</div>
+        <div id="workbench" hidden>
+          <div class="panels">
+            <section class="panel plot">
+              <div class="head">
+                <h2>Displacement</h2>
+                <select id="band" aria-label="Uncertainty interval">
+                  <option value="split90">90% split conformal</option>
+                  <option value="split95">95% split conformal</option>
+                  <option value="raw90">90% Gaussian</option>
+                  <option value="adaptive90">90% adaptive</option>
+                </select>
+              </div>
+              <div class="legend">
+                <span><i></i>Particle filter</span>
+                <label
+                  ><input type="checkbox" id="truth" checked /><i></i>True
+                  position</label
+                >
+                <label
+                  ><input type="checkbox" id="baseline" /><i></i>Kalman</label
+                >
+                <label><input type="checkbox" id="dots" /><i></i>Probe</label>
+              </div>
+              <div id="signal"></div>
+              <div class="controls">
+                <button id="play" aria-label="Play"></button>
+                <span id="time"></span>
+                <input
+                  type="range"
+                  aria-label="Replay time"
+                  id="cursor"
+                  value="75"
+                  min="0"
+                  max="160"
+                  step="1"
+                />
+                <div class="steps">
+                  <button
+                    id="prev"
+                    title="Previous frame"
+                    aria-label="Previous frame"
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M6 5v14M18 6l-8 6 8 6z" />
+                    </svg>
+                  </button>
+                  <button id="next" title="Next frame" aria-label="Next frame">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M18 5v14M6 6l8 6-8 6z" />
+                    </svg>
+                  </button>
+                </div>
+                <select id="speed" aria-label="Playback speed">
+                  <option value="1">1×</option>
+                  <option value="5">5×</option>
+                  <option value="10" selected>10×</option>
+                  <option value="20">20×</option>
+                </select>
+              </div>
+            </section>
+            <aside class="panel state">
+              <div class="head">
+                <h2>Selected frame</h2>
+                <span class="status" id="condition"></span>
+              </div>
+              <div class="numbers">
+                <div>
+                  <small>Estimate</small><strong id="estimate"></strong>
+                </div>
+                <div>
+                  <small>Interval half-width</small
+                  ><strong id="spread"></strong>
+                </div>
+              </div>
+              <div class="head">
+                <h3>Phase portrait</h3>
+                <small>Velocity vs. position</small>
+              </div>
+              <div id="phase"></div>
+              <div class="keyrow">
+                <span>64 posterior draws</span><span>Mean</span>
+              </div>
+              <div id="summary"></div>
+            </aside>
+          </div>
+          <div class="panels secondary">
+            <section class="panel smallpanel">
+              <div class="head">
+                <h2>Drive current</h2>
+                <span class="status" id="change"></span>
+              </div>
+              <div id="current"></div>
+              <p id="monitor"></p>
+            </section>
+            <section class="panel smallpanel">
+              <div class="head">
+                <h2>Sensor arrivals</h2>
+                <small id="count"></small>
+              </div>
+              <div id="packets"></div>
+            </section>
+          </div>
+          <div class="bottom">
+            <span id="parameters"></span
+            ><button id="download">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5" /></svg
+              >Export replay
+            </button>
+          </div>
+        </div>
+      </section>
+      <section id="bench" hidden></section>
+      <section id="method" hidden>
+        <div class="intro">
+          <div>
+            <div class="eyebrow">Experiment design</div>
+            <h1>How the bench works</h1>
+          </div>
+        </div>
+        <p class="lead">
+          The simulator knows the true position. The filter sees only two noisy
+          instruments.
+        </p>
+        <div class="cards">
+          <article class="panel">
+            <div class="number">01</div>
+            <h2>Move the mass</h2>
+            <p>
+              A spring pulls a mass toward equilibrium. A damper slows it down.
+              A fluctuating drive adds correlated noise. We compute an exact
+              transition for each elapsed time.
+            </p>
+            <p class="formula">
+              dx = v dt<br />dv = (−ω²x − 2γv + b) dt<br />db = −λb dt + σ dW
+            </p>
+          </article>
+          <article class="panel">
+            <div class="number">02</div>
+            <h2>Combine two instruments</h2>
+            <p>
+              The probe measures displacement in mm. The accelerometer measures
+              mm/s². Occasional outliers come from a wider normal distribution.
+            </p>
+            <p>
+              The particle filter weights 512 possibilities using both noise
+              scales. The Kalman overlay uses actual time steps and the narrow
+              scale.
+            </p>
+          </article>
+          <article class="panel">
+            <div class="number">03</div>
+            <h2>Revisit a late reading</h2>
+            <p>
+              The timeline shows estimates as originally issued. A delayed batch
+              restores the state before its earliest sample and replays through
+              the present once. Earlier displayed estimates stay unchanged.
+            </p>
+            <p>
+              Try <button data-jump="delay">Late batches</button> at 150 s.
+              Probe dots show sampling times. The arrivals table shows when each
+              reading became available.
+            </p>
+          </article>
+          <article class="panel">
+            <div class="number">04</div>
+            <h2>Read the shaded band</h2>
+            <p>
+              Split conformal uses errors from 39 independent runs of the same
+              scenario at the same tick. Gaussian uses particle spread alone.
+              Adaptive adjusts the rank using delayed simulated reference
+              labels.
+            </p>
+            <p>
+              Coverage is measured across trials. Individual runs and outage
+              windows can miss the requested level.
+            </p>
+          </article>
+          <article class="panel">
+            <div class="number">05</div>
+            <h2>Check for a load change</h2>
+            <p>
+              An independent current meter feeds a Bayesian change detector. A
+              flag means at least 80% posterior probability that a new level
+              began within the last three readings.
+            </p>
+            <p>
+              Try <button data-jump="load">Load change</button>. The detector
+              can flag the step even when the motion model assumes the wrong
+              equilibrium.
+            </p>
+          </article>
+          <article class="panel">
+            <div class="number">06</div>
+            <h2>Reproduce the results</h2>
+            <p id="runtime"></p>
+            <p>
+              All four replays share a seed. The phase portrait plots 64
+              weighted draws of displacement in mm and velocity in mm/s. Export
+              a replay to inspect all frames.
+            </p>
+            <p>
+              <a
+                href="https://github.com/salemmorelli1/kinematic-sde/blob/main/docs/math-formulation.md"
+                >Derivations</a
+              >
+              ·
+              <a
+                href="https://github.com/salemmorelli1/kinematic-sde#run-locally"
+                >Run locally</a
+              >
+            </p>
+          </article>
+        </div>
+      </section>
+    </main>
+    <footer class="wrap">
+      <b>Kinematic SDE</b><span>Simulated data · Seconds and millimetres</span>
+    </footer>
+  </body>
+</html>

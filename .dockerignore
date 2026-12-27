@@ -1,0 +1,8 @@
+*
+!src/
+!src/**
+!README.md
+!pyproject.toml
+**/__pycache__/
+**/*.pyc
+**/*.egg-info/

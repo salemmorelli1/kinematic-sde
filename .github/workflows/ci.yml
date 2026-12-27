@@ -1,0 +1,149 @@
+name: Verify and publish Kinematic SDE
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  OMP_NUM_THREADS: "1"
+  MKL_NUM_THREADS: "1"
+  OPENBLAS_NUM_THREADS: "1"
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+
+jobs:
+  quality:
+    name: Python ${{ matrix.python }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install CPU PyTorch and packaged service
+        run: |
+          python -m pip install --extra-index-url https://download.pytorch.org/whl/cpu torch==2.9.1+cpu
+          python -m pip install ".[dev]"
+          python -m pip check
+      - name: Check code and run tests
+        run: |
+          ruff check src tests scripts
+          ruff format --check src tests scripts
+          mypy src
+          python -m pytest -q
+      - name: Reproduce 50 paired trials per profile
+        if: matrix.python == '3.12'
+        run: |
+          kinematic-benchmark > /tmp/study.json
+          python scripts/check_results.py /tmp/study.json
+
+  browser:
+    name: Local API and static replay
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install application and browser
+        run: |
+          python -m pip install --extra-index-url https://download.pytorch.org/whl/cpu torch==2.9.1+cpu
+          python -m pip install ".[ui]"
+          python -m playwright install --with-deps chromium
+      - name: Run the local dashboard and exercise the Pages artifact
+        run: |
+          python scripts/browser_smoke.py --api
+          python scripts/build_pages.py
+          python scripts/browser_smoke.py
+      - uses: actions/upload-pages-artifact@v4
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        with:
+          path: dist/kinematic-sde
+
+  container:
+    name: Docker and packaged simulation
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build container and exercise a real simulation
+        run: |
+          docker compose config --quiet
+          docker compose up --build --wait --wait-timeout 120
+          test "$(docker compose exec -T bench id -u)" = "10001"
+          curl -fsS http://127.0.0.1:8001/healthz
+          curl -fsS http://127.0.0.1:8001/assets/app.js -o /dev/null
+          curl -fsS http://127.0.0.1:8001/api/runs/outage | python -c 'import json,sys; frames=json.load(sys.stdin)["frames"]; assert len(frames)==161 and frames[75]["gap"]'
+      - if: failure()
+        run: docker compose logs
+      - if: always()
+        run: docker compose down
+
+  deploy:
+    name: Publish GitHub Pages
+    needs: [quality, browser, container]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    outputs:
+      page_url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deployment
+
+  live:
+    name: Verify published dashboard
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install "playwright>=1.50,<2"
+      - run: python -m playwright install --with-deps chromium
+      - name: Check published commit and all four scenarios
+        env:
+          PAGE_URL: ${{ needs.deploy.outputs.page_url }}
+        run: |
+          url="${PAGE_URL%/}/?rev=${GITHUB_SHA}"
+          for attempt in {1..15}; do
+            if curl -fsSL --max-time 12 "$url" | grep -Fq "data-revision=\"${GITHUB_SHA}\""; then
+              echo "Verified $GITHUB_SHA at $PAGE_URL"
+              python scripts/browser_smoke.py --url "$url"
+              exit 0
+            fi
+            sleep 6
+          done
+          echo "Could not confirm $GITHUB_SHA at $PAGE_URL"
+          exit 1
