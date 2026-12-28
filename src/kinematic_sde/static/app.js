@@ -522,3 +522,88 @@ document.addEventListener("visibilitychange", () => {
   if (document.hidden) stop();
 });
 choose("outage");
+
+function cycleSelect(el, delta) {
+  el.selectedIndex =
+    (el.selectedIndex + delta + el.options.length) % el.options.length;
+  el.dispatchEvent(new Event("change", { bubbles: true }));
+}
+
+window.dashboardPad({
+  key: "kinematic-sde",
+  title: "Kinematic SDE",
+  pause: stop,
+  tip: "Use X to cycle Replay, Benchmarks and Methods. B returns to Replay.",
+  axes: {
+    horizontal: "Left → scrub",
+    vertical: "Left ↓ slower",
+    turn: "Right → scroll tables",
+    scroll: "Right ↓ scroll page",
+  },
+  actions: {
+    ok: "Play / pause",
+    back: "Pause / return",
+    top: "Next workspace",
+    left: "Kalman overlay",
+    prev: "Previous scenario",
+    next: "Next scenario",
+    before: "Previous frame",
+    after: "Next frame",
+    up: "Faster",
+    down: "Slower",
+    west: "Previous interval",
+    east: "Next interval",
+    l3: "True position",
+    r3: "Probe readings",
+  },
+  legend: [
+    ["ok", "Play / pause"],
+    ["prev next", "Scenario"],
+    ["before after", "Frame"],
+    ["west east", "Interval"],
+    ["top", "Workspace"],
+    ["settings", "Controls"],
+  ],
+  frame({ tap, down, dir, rx, ry, dt, repeat }) {
+    if (ry) window.scrollBy({ top: ry * dt * 710, behavior: "instant" });
+    if (rx)
+      for (const scroller of all("#" + view + " .scroll"))
+        scroller.scrollLeft += rx * dt * 520;
+    if (tap("back")) return view === "replay" ? stop() : tab("replay");
+    if (tap("top")) {
+      const tabs = all("[data-view]");
+      const i = tabs.findIndex((b) => b.dataset.view === view);
+      return tabs[(i + 1) % tabs.length].click();
+    }
+    if (view !== "replay") return;
+    if (tap("prev") || tap("next")) {
+      const profiles = all("[data-profile]");
+      const i = profiles.findIndex(
+        (b) => b.getAttribute("aria-pressed") === "true",
+      );
+      profiles[
+        (i + (tap("prev") ? -1 : 1) + profiles.length) % profiles.length
+      ].click();
+      window.scrollTo(0, 0);
+      return;
+    }
+    if (!run) return;
+    if (tap("ok")) $("#play").click();
+    if (tap("left")) $("#baseline").click();
+    if (tap("l3")) $("#truth").click();
+    if (tap("r3")) $("#dots").click();
+    if (tap("west") || tap("east"))
+      cycleSelect($("#band"), tap("west") ? -1 : 1);
+    // Distinguish D-pad interval buttons from the stick, which scrubs time.
+    if (down("west") || down("east")) dir = "";
+    if (!repeat(dir, dir === "up" || dir === "down" ? 290 : 85)) return;
+    if (dir === "up" || dir === "down") {
+      const speed = $("#speed"),
+        delta = dir === "up" ? 1 : -1;
+      if (speed.options[speed.selectedIndex + delta]) cycleSelect(speed, delta);
+    } else {
+      stop();
+      setFrame(selected + (dir === "before" || dir === "west" ? -1 : 1));
+    }
+  },
+});

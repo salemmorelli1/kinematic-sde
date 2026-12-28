@@ -15,6 +15,26 @@ Kinematic SDE combines irregular probe and accelerometer readings with a continu
 
 GitHub Pages serves four recorded simulations from the Python package. All chart controls, comparisons and exports work in a browser. The local service also generates simulations for different seeds and offers paced WebSocket playback.
 
+## Nintendo Switch Pro
+
+Pair the controller or plug in a USB data cable. Open the dashboard over HTTPS or localhost, focus the tab, then press and release a button. Wait for **Switch Pro** in the header. The first press wakes the controller without starting playback.
+
+| Switch Pro | Vibration lab |
+| --- | --- |
+| A / B | Play or pause / stop and return to Replay |
+| L / R | Previous or next experiment |
+| ZL / ZR | Step one frame backward or forward. Hold to scrub. |
+| D-pad left / right | Change the uncertainty interval |
+| D-pad up / down | Increase or decrease playback speed |
+| X / Y | Cycle Replay, Benchmarks and Methods / toggle the Kalman estimate |
+| Left stick | Move horizontally to scrub or vertically to adjust speed |
+| Right stick | Scroll the page or pan wide tables |
+| Press left / right stick | Toggle true position / probe readings |
+
+Press **−** or click the controller icon to check the live inputs. If the buttons are reversed, choose **Nintendo Switch Pro** or **Standard** under **Button layout**. Select a binding and press a button or move a stick in the indicated direction to change it. Rest both sticks before using **Center sticks**. Increase the dead zone if there is still drift.
+
+Preferences stay in this browser for this dashboard. Switching tabs, opening settings or disconnecting the pad pauses playback. The [Chromium checks](scripts/controller_smoke.py) simulate both standard and raw input. Physical button ordering can vary by browser and connection.
+
 ## What the experiment found
 
 Each scenario uses **50 held-out test seeds** and 39 separate calibration seeds. Entries in the first three columns are mean per-run displacement RMSE in millimetres. KF denotes a linear Kalman filter. Coverage is the fraction of simulated true positions inside each nominal 90% interval, averaged across runs.

@@ -12,6 +12,7 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from controller_smoke import controller
 from playwright.sync_api import expect, sync_playwright
 
 
@@ -116,6 +117,7 @@ def exercise(url: str, api: bool = False) -> None:
             assert not failures, failures
             page.close()
             print(f"All profiles, playback, intervals, exports and navigation passed at {width}px")
+        controller(browser.new_page(), url)
         browser.close()
 
 

@@ -18,7 +18,7 @@ def build() -> None:
         raise ValueError("Invalid revision")
     assets = OUT / "assets"
     data = OUT / "data"
-    names = ["app.js", "style.css", "mark.svg"]
+    names = ["app.js", "controller.js", "style.css", "mark.svg"]
     known = {
         OUT / "index.html",
         assets,
